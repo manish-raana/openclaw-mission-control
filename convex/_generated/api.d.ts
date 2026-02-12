@@ -10,6 +10,8 @@
 
 import type * as agents from "../agents.js";
 import type * as auth from "../auth.js";
+import type * as clear from "../clear.js";
+import type * as clearAll from "../clearAll.js";
 import type * as documents from "../documents.js";
 import type * as fix_loki from "../fix_loki.js";
 import type * as http from "../http.js";
@@ -28,6 +30,8 @@ import type {
 declare const fullApi: ApiFromModules<{
   agents: typeof agents;
   auth: typeof auth;
+  clear: typeof clear;
+  clearAll: typeof clearAll;
   documents: typeof documents;
   fix_loki: typeof fix_loki;
   http: typeof http;

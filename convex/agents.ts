@@ -39,6 +39,7 @@ export const createAgent = mutation({
     systemPrompt: v.optional(v.string()),
     character: v.optional(v.string()),
     lore: v.optional(v.string()),
+    openclawId: v.optional(v.string()),
     tenantId: v.string(),
   },
   handler: async (ctx, args) => {
@@ -51,6 +52,7 @@ export const createAgent = mutation({
       systemPrompt: args.systemPrompt,
       character: args.character,
       lore: args.lore,
+      openclawId: args.openclawId,
       tenantId: args.tenantId,
     });
   },

@@ -112,13 +112,19 @@ export const listActivities = query({
 			const enrichedFeed = await Promise.all(
 				activities.map(async (activity) => {
 					const agent = await ctx.db.get("agents", activity.agentId);
-					assertTenant(agent, args.tenantId, "Agent");
+					// Handle missing agents gracefully instead of throwing
+					if (agent && agent.tenantId === args.tenantId) {
+						return {
+							...activity,
+							agentName: agent.name ?? "Unknown Agent",
+						};
+					}
 					return {
 						...activity,
-						agentName: agent?.name ?? "Unknown Agent",
-				};
-			}),
-		);
+						agentName: "Unknown Agent",
+					};
+				}),
+			);
 
 		return enrichedFeed;
 	},

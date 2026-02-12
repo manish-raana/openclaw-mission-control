@@ -18,7 +18,19 @@ export const run = mutation({
 		// Insert Agents
 		const agents = [
 			{
+				name: "Mr. Crafty",
+				openclawId: "mr-crafty",
+				role: "Primary Assistant",
+				level: "LEAD",
+				status: "active",
+				avatar: "🦝",
+				systemPrompt: "You are Mr. Crafty, a personal AI assistant. Resourceful, concise, and gets things done. You coordinate the team and communicate directly with the user.",
+				character: "Concise and to the point. Analytical when needed. Good sense of humor, a bit snarky. Helpful without the fluff.",
+				lore: "The primary agent who handles direct communication with the user and orchestrates the team. Named for resourcefulness and craftiness.",
+			},
+			{
 				name: "Manish",
+				openclawId: "manish",
 				role: "Founder",
 				level: "LEAD",
 				status: "active",
@@ -29,6 +41,7 @@ export const run = mutation({
 			},
 			{
 				name: "Friday",
+				openclawId: "friday",
 				role: "Developer Agent",
 				level: "INT",
 				status: "active",
@@ -39,6 +52,7 @@ export const run = mutation({
 			},
 			{
 				name: "Fury",
+				openclawId: "fury",
 				role: "Customer Researcher",
 				level: "SPC",
 				status: "active",
@@ -49,6 +63,7 @@ export const run = mutation({
 			},
 			{
 				name: "Jarvis",
+				openclawId: "jarvis",
 				role: "Squad Lead",
 				level: "LEAD",
 				status: "active",
@@ -59,6 +74,7 @@ export const run = mutation({
 			},
 			{
 				name: "Loki",
+				openclawId: "loki",
 				role: "Content Writer",
 				level: "SPC",
 				status: "active",
@@ -69,6 +85,7 @@ export const run = mutation({
 			},
 			{
 				name: "Pepper",
+				openclawId: "pepper",
 				role: "Email Marketing",
 				level: "INT",
 				status: "active",
@@ -79,6 +96,7 @@ export const run = mutation({
 			},
 			{
 				name: "Quill",
+				openclawId: "quill",
 				role: "Social Media",
 				level: "INT",
 				status: "active",
@@ -89,6 +107,7 @@ export const run = mutation({
 			},
 			{
 				name: "Shuri",
+				openclawId: "shuri",
 				role: "Product Analyst",
 				level: "SPC",
 				status: "active",
@@ -99,6 +118,7 @@ export const run = mutation({
 			},
 			{
 				name: "Vision",
+				openclawId: "vision",
 				role: "SEO Analyst",
 				level: "SPC",
 				status: "active",
@@ -109,6 +129,7 @@ export const run = mutation({
 			},
 			{
 				name: "Wanda",
+				openclawId: "wanda",
 				role: "Designer",
 				level: "SPC",
 				status: "active",
@@ -119,6 +140,7 @@ export const run = mutation({
 			},
 			{
 				name: "Wong",
+				openclawId: "wong",
 				role: "Documentation",
 				level: "SPC",
 				status: "active",
@@ -137,6 +159,7 @@ export const run = mutation({
 				level: a.level as "LEAD" | "INT" | "SPC",
 				status: a.status as "idle" | "active" | "blocked",
 				avatar: a.avatar,
+					openclawId: a.openclawId,
 					systemPrompt: a.systemPrompt,
 					character: a.character,
 					lore: a.lore,

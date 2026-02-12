@@ -92,17 +92,30 @@ export const receiveAgentEvent = mutation({
 				systemAgent = await ctx.db.get(agentId);
 			}
 
-			const namedAgent = args.agentId
+			// Look up agent by openclawId first, then fall back to name match
+			let namedAgent = args.agentId
 				? await ctx.db
 						.query("agents")
 						.filter((q) =>
 							q.and(
-								q.eq(q.field("name"), args.agentId),
+								q.eq(q.field("openclawId"), args.agentId),
 								q.eq(q.field("tenantId"), tenantId),
 							),
 						)
 						.first()
 				: null;
+
+			if (!namedAgent && args.agentId) {
+				namedAgent = await ctx.db
+					.query("agents")
+					.filter((q) =>
+						q.and(
+							q.eq(q.field("name"), args.agentId),
+							q.eq(q.field("tenantId"), tenantId),
+						),
+					)
+					.first();
+			}
 
 		const agent = namedAgent || systemAgent;
 		const now = Date.now();

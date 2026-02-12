@@ -340,6 +340,7 @@ const handler = async (event: HookEvent) => {
               runId: evt.runId,
               action: "start",
               sessionKey,
+              agentId: info?.agentId,
               timestamp: new Date(evt.ts).toISOString(),
               prompt,
               source,
@@ -362,22 +363,26 @@ const handler = async (event: HookEvent) => {
             }
 
             const endRunId = lastRealRunId.get(sessionKey) || evt.runId;
+            const endInfo = sessionInfo.get(sessionKey);
             sessionInfo.delete(sessionKey);
             void postToMissionControl({
               runId: endRunId,
               action: "end",
               sessionKey,
+              agentId: endInfo?.agentId,
               timestamp: new Date(evt.ts).toISOString(),
               response,
               eventType: "lifecycle:end",
             });
           } else if (phase === "error") {
             const errorRunId = lastRealRunId.get(sessionKey) || evt.runId;
+            const errorInfo = sessionInfo.get(sessionKey);
             sessionInfo.delete(sessionKey);
             void postToMissionControl({
               runId: errorRunId,
               action: "error",
               sessionKey,
+              agentId: errorInfo?.agentId,
               timestamp: new Date(evt.ts).toISOString(),
               error: evt.data?.error as string | undefined,
               eventType: "lifecycle:error",
