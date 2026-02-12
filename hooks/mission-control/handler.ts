@@ -209,31 +209,66 @@ async function findAgentEventsModule(): Promise<{
     return g.__openclawAgentEvents as { onAgentEvent: (listener: (evt: AgentEventPayload) => void) => () => void };
   }
 
-  const searchPaths = [
-    "/usr/local/lib/node_modules/openclaw/dist/infra/agent-events.js",
-    "/opt/homebrew/lib/node_modules/openclaw/dist/infra/agent-events.js",
-  ];
+  // Search for the module in common OpenClaw installation paths
+  // Modern OpenClaw bundles onAgentEvent in extensionAPI.js or pi-embedded-*.js
+  const searchPaths: string[] = [];
 
   const mainPath = process.argv[1];
   if (mainPath) {
     const mainDir = path.dirname(mainPath);
-    searchPaths.unshift(path.join(mainDir, "infra", "agent-events.js"));
-    searchPaths.unshift(path.join(mainDir, "..", "dist", "infra", "agent-events.js"));
+    // Legacy path
+    searchPaths.push(path.join(mainDir, "infra", "agent-events.js"));
+    searchPaths.push(path.join(mainDir, "..", "dist", "infra", "agent-events.js"));
+    // Modern bundled paths
+    searchPaths.push(path.join(mainDir, "extensionAPI.js"));
+    searchPaths.push(path.join(mainDir, "..", "dist", "extensionAPI.js"));
+  }
+
+  // Common global install paths
+  for (const base of [
+    "/opt/homebrew/lib/node_modules/openclaw/dist",
+    "/usr/local/lib/node_modules/openclaw/dist",
+  ]) {
+    searchPaths.push(path.join(base, "infra", "agent-events.js"));
+    searchPaths.push(path.join(base, "extensionAPI.js"));
   }
 
   const home = os.homedir();
   if (home) {
     searchPaths.push(path.join(home, ".npm-global", "lib", "node_modules", "openclaw", "dist", "infra", "agent-events.js"));
+    searchPaths.push(path.join(home, ".npm-global", "lib", "node_modules", "openclaw", "dist", "extensionAPI.js"));
+  }
+
+  // Also search for pi-embedded-*.js which contains onAgentEvent in modern builds
+  for (const base of [
+    mainPath ? path.join(path.dirname(mainPath), "..") : null,
+    "/opt/homebrew/lib/node_modules/openclaw",
+    "/usr/local/lib/node_modules/openclaw",
+  ].filter(Boolean) as string[]) {
+    const distDir = path.join(base, "dist");
+    try {
+      const files = fs.readdirSync(distDir);
+      for (const f of files) {
+        if (f.startsWith("pi-embedded-") && f.endsWith(".js")) {
+          searchPaths.push(path.join(distDir, f));
+        }
+      }
+    } catch {
+      // Directory not found, continue
+    }
   }
 
   for (const searchPath of searchPaths) {
     try {
       if (fs.existsSync(searchPath)) {
-        const module = await import(`file://${searchPath}`);
-        if (typeof module.onAgentEvent === "function") return module;
+        const mod = await import(`file://${searchPath}`);
+        if (typeof mod.onAgentEvent === "function") {
+          console.log(`[mission-control] Found onAgentEvent in: ${searchPath}`);
+          return mod;
+        }
       }
-    } catch {
-      // Continue
+    } catch (err) {
+      console.log(`[mission-control] Tried ${searchPath}: ${err instanceof Error ? err.message : err}`);
     }
   }
 
