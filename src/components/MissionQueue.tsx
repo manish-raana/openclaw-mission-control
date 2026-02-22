@@ -49,14 +49,14 @@ function formatRelativeTime(timestamp: number | null): string {
 }
 
 const columns = [
-	{ id: "inbox", label: "INBOX", color: "var(--text-subtle)" },
+	{ id: "inbox", label: "INBOX", color: "var(--muted-foreground)" },
 	{ id: "assigned", label: "ASSIGNED", color: "var(--accent-orange)" },
 	{ id: "in_progress", label: "IN PROGRESS", color: "var(--accent-blue)" },
-	{ id: "review", label: "REVIEW", color: "var(--text-main)" },
+	{ id: "review", label: "REVIEW", color: "var(--foreground)" },
 	{ id: "done", label: "DONE", color: "var(--accent-green)" },
 ];
 
-const archivedColumn = { id: "archived", label: "ARCHIVED", color: "var(--text-subtle)" };
+const archivedColumn = { id: "archived", label: "ARCHIVED", color: "var(--muted-foreground)" };
 
 interface MissionQueueProps {
 	selectedTaskId: Id<"tasks"> | null;

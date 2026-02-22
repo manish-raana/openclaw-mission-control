@@ -13,12 +13,12 @@ interface TaskDetailPanelProps {
 }
 
 const statusColors: Record<string, string> = {
-  inbox: "var(--text-subtle)",
+  inbox: "var(--muted-foreground)",
   assigned: "var(--accent-orange)",
   in_progress: "var(--accent-blue)",
-  review: "var(--text-main)",
+  review: "var(--foreground)",
   done: "var(--accent-green)",
-  archived: "var(--text-subtle)",
+  archived: "var(--muted-foreground)",
 };
 
 const statusLabels: Record<string, string> = {
