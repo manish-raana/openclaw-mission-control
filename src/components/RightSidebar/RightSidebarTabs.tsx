@@ -20,7 +20,7 @@ const RadarIcon: React.FC<{ className?: string }> = ({ className }) => (
 );
 
 const tabs: { id: TabId; label: string; icon?: React.ReactNode }[] = [
-  { id: "live-feed", label: "Live Feed", icon: <RadarIcon className="inline-block align-middle text-green-500" /> },
+  { id: "live-feed", label: "Live Feed", icon: <RadarIcon className="inline-block align-middle text-[var(--accent-green)]" /> },
   { id: "documents", label: "Documents", icon: "📚" },
 ];
 
