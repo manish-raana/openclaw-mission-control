@@ -100,13 +100,13 @@ const DocumentPreviewTray: React.FC<DocumentPreviewTrayProps> = ({
   const getTypeColor = (type: string) => {
     switch (type) {
       case "markdown":
-        return "bg-blue-100 text-blue-700";
+        return "bg-blue-500/15 text-blue-500";
       case "code":
-        return "bg-green-100 text-green-700";
+        return "bg-green-500/15 text-green-500";
       case "image":
-        return "bg-purple-100 text-purple-700";
+        return "bg-purple-500/15 text-purple-500";
       case "note":
-        return "bg-yellow-100 text-yellow-700";
+        return "bg-yellow-500/15 text-yellow-500";
       default:
         return "bg-muted text-muted-foreground";
     }
