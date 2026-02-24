@@ -195,9 +195,9 @@ openclaw config show hooks.internal.entries.mission-control
 - Handler searches common paths: global npm, homebrew, source installs
 
 ### Events Not Received
-- **Current known issue** - Module instance isolation
-- The hook imports a separate instance of agent-events.js
-- Need to find a way to access the same module instance as the gateway
+- Verify hook shows 5/5 loaded: check gateway logs for `loaded 5 internal hook handlers`
+- Check for `[mission-control] Registered event listener successfully` in logs
+- If `findAgentEventsModule()` fails, check that OpenClaw dist chunks exist in the expected paths
 
 ### Enable/Disable Hook
 
@@ -215,10 +215,12 @@ openclaw hooks disable mission-control
 └── README.md    # This file
 ```
 
-## Next Steps
+## Module Resolution
 
-To fix the module instance issue, potential approaches:
-1. Have openclaw expose `onAgentEvent` through the hook context
-2. Use a global/shared event bus
-3. Store listeners in a global object accessible to both instances
-4. Have openclaw's hook loader pass the agent-events module to hooks
+OpenClaw 2026.2.23+ bundles `onAgentEvent`/`emitAgentEvent` into chunk files (`reply-*.js`, `subagent-registry-*.js`) instead of a standalone `agent-events.js` module. The handler resolves this via a 3-tier strategy:
+
+1. **globalThis bridge** - Check `globalThis.__openclawAgentEvents` (future-proof)
+2. **Standalone module** - Look for `agent-events.js` in standard install paths
+3. **Chunk scanning** - Scan dist chunks, find the minified export alias (e.g. `onAgentEvent as Bn`), and `import()` the chunk. Node.js ESM cache returns the **same module instance** the gateway loaded, so the event listener array is shared.
+
+This approach is version-resilient: if OpenClaw unbundles in a future release, strategy 2 will match first.

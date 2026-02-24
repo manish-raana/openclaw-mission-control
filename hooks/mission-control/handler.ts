@@ -3,6 +3,11 @@
  *
  * Syncs agent lifecycle events to Mission Control dashboard.
  * Captures user prompts and agent responses.
+ *
+ * FIX: findAgentEventsModule() now dynamically scans OpenClaw dist chunks
+ * to find the bundled onAgentEvent/emitAgentEvent functions, resolving the
+ * module isolation issue in OpenClaw 2026.2.23 where agent-events.js is
+ * bundled into chunks instead of being a standalone module.
  */
 
 import path from "node:path";
@@ -201,15 +206,32 @@ function formatPromptWithSource(prompt: string, source: string | null): string {
   return prompt;
 }
 
+/**
+ * Find the agent-events module from OpenClaw's bundled dist.
+ *
+ * OpenClaw 2026.2.23 bundles onAgentEvent/emitAgentEvent into chunk files
+ * (e.g., reply-*.js) instead of a standalone agent-events.js module.
+ *
+ * Strategy:
+ * 1. Check globalThis.__openclawAgentEvents (future-proof)
+ * 2. Check if a standalone agent-events.js exists (original paths)
+ * 3. Scan dist chunks for the bundled onAgentEvent export, parse its
+ *    minified alias from the export map, and import the same chunk file
+ *    (Node.js ESM cache returns the same instance the gateway uses)
+ */
 async function findAgentEventsModule(): Promise<{
   onAgentEvent: (listener: (evt: AgentEventPayload) => void) => () => void;
 } | null> {
+  // 1. Check global bridge (if OpenClaw exposes it in future versions)
   const g = globalThis as Record<string, unknown>;
   if (g.__openclawAgentEvents && typeof (g.__openclawAgentEvents as Record<string, unknown>).onAgentEvent === "function") {
+    console.log("[mission-control] Found agent-events via globalThis bridge");
     return g.__openclawAgentEvents as { onAgentEvent: (listener: (evt: AgentEventPayload) => void) => () => void };
   }
 
-  const searchPaths = [
+  // 2. Try standalone module paths (works if OpenClaw unbundles in future)
+  const standalonePaths = [
+    "/usr/lib/node_modules/openclaw/dist/infra/agent-events.js",
     "/usr/local/lib/node_modules/openclaw/dist/infra/agent-events.js",
     "/opt/homebrew/lib/node_modules/openclaw/dist/infra/agent-events.js",
   ];
@@ -217,26 +239,105 @@ async function findAgentEventsModule(): Promise<{
   const mainPath = process.argv[1];
   if (mainPath) {
     const mainDir = path.dirname(mainPath);
-    searchPaths.unshift(path.join(mainDir, "infra", "agent-events.js"));
-    searchPaths.unshift(path.join(mainDir, "..", "dist", "infra", "agent-events.js"));
+    standalonePaths.unshift(path.join(mainDir, "infra", "agent-events.js"));
+    standalonePaths.unshift(path.join(mainDir, "..", "dist", "infra", "agent-events.js"));
   }
 
   const home = os.homedir();
   if (home) {
-    searchPaths.push(path.join(home, ".npm-global", "lib", "node_modules", "openclaw", "dist", "infra", "agent-events.js"));
+    standalonePaths.push(path.join(home, ".npm-global", "lib", "node_modules", "openclaw", "dist", "infra", "agent-events.js"));
   }
 
-  for (const searchPath of searchPaths) {
+  for (const searchPath of standalonePaths) {
     try {
       if (fs.existsSync(searchPath)) {
-        const module = await import(`file://${searchPath}`);
-        if (typeof module.onAgentEvent === "function") return module;
+        const mod = await import(`file://${searchPath}`);
+        if (typeof mod.onAgentEvent === "function") {
+          console.log("[mission-control] Found standalone agent-events at:", searchPath);
+          return mod;
+        }
       }
     } catch {
       // Continue
     }
   }
 
+  // 3. Scan OpenClaw dist chunks for bundled onAgentEvent
+  console.log("[mission-control] Standalone module not found, scanning dist chunks...");
+
+  const distDirs = [
+    "/usr/lib/node_modules/openclaw/dist",
+    "/usr/local/lib/node_modules/openclaw/dist",
+  ];
+
+  // Also try resolving from process.argv[1]
+  if (mainPath) {
+    const resolved = fs.realpathSync(mainPath);
+    const pkgDir = path.dirname(resolved);
+    const candidate = path.join(pkgDir, "dist");
+    if (fs.existsSync(candidate) && !distDirs.includes(candidate)) {
+      distDirs.unshift(candidate);
+    }
+  }
+
+  for (const distDir of distDirs) {
+    if (!fs.existsSync(distDir)) continue;
+
+    // Look for reply-*.js and subagent-registry-*.js chunks (known containers)
+    let chunkFiles: string[];
+    try {
+      chunkFiles = fs.readdirSync(distDir).filter(f =>
+        (f.startsWith("reply-") || f.startsWith("subagent-registry-")) && f.endsWith(".js")
+      );
+    } catch {
+      continue;
+    }
+
+    for (const file of chunkFiles) {
+      const fullPath = path.join(distDir, file);
+
+      try {
+        // Read only the tail of the file where the export statement lives
+        const fd = fs.openSync(fullPath, "r");
+        const stat = fs.fstatSync(fd);
+        const tailSize = Math.min(stat.size, 16384); // Last 16KB
+        const buf = Buffer.alloc(tailSize);
+        fs.readSync(fd, buf, 0, tailSize, stat.size - tailSize);
+        fs.closeSync(fd);
+
+        const tail = buf.toString("utf-8");
+
+        // Find the export alias for onAgentEvent in the export map
+        // Pattern: "onAgentEvent as Xx" in the export { ... } statement
+        const aliasMatch = tail.match(/onAgentEvent\s+as\s+(\w+)/);
+        if (!aliasMatch) continue;
+
+        const alias = aliasMatch[1];
+        console.log(`[mission-control] Found onAgentEvent export as "${alias}" in ${file}`);
+
+        // Import the chunk - ESM cache will return the same instance
+        // that the gateway already loaded, sharing the event listener array
+        const mod = await import(`file://${fullPath}`);
+
+        if (typeof mod[alias] === "function") {
+          console.log(`[mission-control] Successfully imported onAgentEvent from ${file}`);
+          return { onAgentEvent: mod[alias] };
+        }
+
+        // Fallback: maybe it's also exported under its original name
+        if (typeof mod.onAgentEvent === "function") {
+          console.log(`[mission-control] Found direct onAgentEvent export in ${file}`);
+          return { onAgentEvent: mod.onAgentEvent };
+        }
+
+        console.warn(`[mission-control] Found alias "${alias}" in ${file} but import failed`);
+      } catch (err) {
+        console.error(`[mission-control] Error scanning ${file}:`, err instanceof Error ? err.message : err);
+      }
+    }
+  }
+
+  console.error("[mission-control] Could not find agent-events in any location");
   return null;
 }
 
@@ -315,14 +416,10 @@ const handler = async (event: HookEvent) => {
             }
 
             // Determine if this is a real user run or a system follow-up
-            // Check both: messageChannel from event data (if available) and
-            // source detected by extractCleanPrompt (webchat metadata, Telegram brackets, etc.)
             const userChannels = ["telegram", "webchat", "whatsapp", "discord", "slack", "signal", "sms", "imessage", "nostr"];
             const isUserChannel = (messageChannel && userChannels.includes(messageChannel)) || source !== null;
 
             if (!isUserChannel && rawPrompt && (rawPrompt.startsWith("System:") || rawPrompt.startsWith("Read HEARTBEAT"))) {
-              // System follow-up runs (exec notifications) — don't create new tasks,
-              // but track them so tool events link to the original task
               console.log("[mission-control] System follow-up run, linking to previous runId:", lastRealRunId.get(sessionKey));
               return;
             }
@@ -352,7 +449,6 @@ const handler = async (event: HookEvent) => {
               const sessionFile = getSessionFilePath(info.agentId, info.sessionId);
               response = await getLastAssistantMessage(sessionFile);
               if (response) {
-                // Truncate long responses
                 const maxLen = 1000;
                 if (response.length > maxLen) {
                   response = response.slice(0, maxLen) + "...";
@@ -401,7 +497,7 @@ const handler = async (event: HookEvent) => {
               action: "progress",
               sessionKey,
               timestamp: new Date(evt.ts).toISOString(),
-              message: `🔧 Using tool: ${toolName}`,
+              message: `Using tool: ${toolName}`,
               eventType: "tool:start",
             });
 
@@ -428,7 +524,6 @@ const handler = async (event: HookEvent) => {
               const fileName = path.basename(filePath);
               const ext = path.extname(filePath).toLowerCase();
 
-              // Determine document type from extension
               let docType = "text";
               if ([".md", ".markdown"].includes(ext)) docType = "markdown";
               else if ([".ts", ".tsx", ".js", ".jsx", ".py", ".go", ".rs", ".java", ".c", ".cpp", ".h", ".css", ".html", ".json", ".yaml", ".yml", ".toml", ".sh", ".bash"].includes(ext)) docType = "code";
@@ -458,10 +553,8 @@ const handler = async (event: HookEvent) => {
             pendingWrites.delete(toolCallId);
           }
 
-          // Capture files from exec/process tool results (e.g., images from nano banana)
-          // exec returns "Command still running", the actual output comes via the process tool
+          // Capture files from exec/process tool results
           if ((toolName === "exec" || toolName === "process") && phase === "result") {
-            // Extract text from the result (can be string or content array)
             const rawResult = evt.data?.result as string | { content?: Array<{ type?: string; text?: string }> } | undefined;
             let text = "";
             if (typeof rawResult === "string") {
@@ -476,7 +569,6 @@ const handler = async (event: HookEvent) => {
             if (!text && output) text = output;
 
             if (text) {
-              // Look for file paths with media extensions in the output
               const fileMatch = text.match(/(\/\S+\.(?:png|jpg|jpeg|gif|webp|svg|mp4|mp3|wav|pdf))/i);
 
               if (fileMatch && fileMatch[1]) {
@@ -507,8 +599,6 @@ const handler = async (event: HookEvent) => {
                 });
 
                 console.log(`[mission-control] Exec file captured: ${fileName} (${docType})`);
-              } else {
-                console.log(`[mission-control] Exec result (no file found): ${text.slice(0, 150)}`);
               }
             }
           }
@@ -516,17 +606,15 @@ const handler = async (event: HookEvent) => {
 
         // Assistant message chunks - track significant updates
         if (evt.stream === "assistant") {
-          const content = evt.data?.content as string | undefined;
           const chunkType = evt.data?.type as string | undefined;
 
-          // Only send on significant events, not every token
           if (chunkType === "thinking_start") {
             void postToMissionControl({
               runId: evt.runId,
               action: "progress",
               sessionKey,
               timestamp: new Date(evt.ts).toISOString(),
-              message: "💭 Thinking...",
+              message: "Thinking...",
               eventType: "assistant:thinking",
             });
           }
@@ -539,10 +627,10 @@ const handler = async (event: HookEvent) => {
       });
 
       listenerRegistered = true;
-      console.log("[mission-control] Registered event listener");
+      console.log("[mission-control] Registered event listener successfully");
       console.log("[mission-control] URL:", missionControlUrl);
     } catch (err) {
-      console.error("[mission-control] Failed:", err instanceof Error ? err.message : err);
+      console.error("[mission-control] Failed to register listener:", err instanceof Error ? err.message : err);
     }
   }
 };
